@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">RotateManager</string>
+    <string name="tile_label">Rotation</string>
+    <string name="shizuku_title">Shizuku</string>
+    <string name="write_settings_title">System Settings</string>
+    <string name="status_label">Status:</string>
+    <string name="current_mode_label">Active Orientation:</string>
+    <string name="tile_instruction_title">Quick Settings Integration</string>
+    <string name="tile_instruction_desc">To control rotation from anywhere, swipe down to open your Quick Settings, edit tiles, and drag the \"Rotation\" tile to your active panel.</string>
+    <string name="quicktile_title">Rotation Mode</string>
+    <string name="active_method_prefix">Active method:</string>
+    <string name="write_settings_hint">Grants write access to system rotation settings — no Shizuku required.</string>
+    <string name="btn_open_settings">Open Settings</string>
+</resources>

@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Landscape Phone outline -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M22,7v10c0,1.1 -0.9,2 -2,2H4c-1.1,0 -2,-0.9 -2,-2V7c0,-1.1 0.9,-2 2,-2h16c1.1,0 2,0.9 2,2zM18,17V7H6v10h12z" />
+    <!-- Right Arrow inside the screen -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15,12l-3,3v-2H9v-2h3V9l3,3z" />
+</vector>
