@@ -196,7 +196,6 @@
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
-
         <!-- Current Orientation Card -->
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
@@ -234,7 +233,7 @@
             android:textStyle="bold"
             android:layout_marginBottom="12dp" />
 
-        <!-- Selection Grid Buttons (using nested linear layouts for a robust, neat 2-column grid without complex adapter) -->
+        <!-- Selection Grid Buttons -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -249,33 +248,23 @@
 
                 <Button
                     android:id="@+id/btn_mode_auto"
+                    style="@style/RotationModeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginEnd="5dp"
-                    android:padding="12dp"
                     android:text="Auto-Rotate"
-                    android:textColor="@color/text_primary"
-                    android:backgroundTint="@color/surface_card"
-                    android:drawableTop="@drawable/ic_rotate_auto"
-                    android:drawablePadding="8dp"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:drawableTop="@drawable/ic_rotate_auto" />
 
                 <Button
                     android:id="@+id/btn_mode_portrait"
+                    style="@style/RotationModeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="5dp"
-                    android:padding="12dp"
                     android:text="Portrait"
-                    android:textColor="@color/text_primary"
-                    android:backgroundTint="@color/surface_card"
-                    android:drawableTop="@drawable/ic_portrait"
-                    android:drawablePadding="8dp"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:drawableTop="@drawable/ic_portrait" />
             </LinearLayout>
 
             <!-- Row 2 -->
@@ -287,33 +276,23 @@
 
                 <Button
                     android:id="@+id/btn_mode_landscape"
+                    style="@style/RotationModeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginEnd="5dp"
-                    android:padding="12dp"
                     android:text="Landscape"
-                    android:textColor="@color/text_primary"
-                    android:backgroundTint="@color/surface_card"
-                    android:drawableTop="@drawable/ic_landscape"
-                    android:drawablePadding="8dp"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:drawableTop="@drawable/ic_landscape" />
 
                 <Button
                     android:id="@+id/btn_mode_rev_portrait"
+                    style="@style/RotationModeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="5dp"
-                    android:padding="12dp"
                     android:text="Reverse Port."
-                    android:textColor="@color/text_primary"
-                    android:backgroundTint="@color/surface_card"
-                    android:drawableTop="@drawable/ic_reverse_portrait"
-                    android:drawablePadding="8dp"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:drawableTop="@drawable/ic_reverse_portrait" />
             </LinearLayout>
 
             <!-- Row 3 -->
@@ -325,33 +304,23 @@
 
                 <Button
                     android:id="@+id/btn_mode_rev_landscape"
+                    style="@style/RotationModeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginEnd="5dp"
-                    android:padding="12dp"
                     android:text="Reverse Land."
-                    android:textColor="@color/text_primary"
-                    android:backgroundTint="@color/surface_card"
-                    android:drawableTop="@drawable/ic_reverse_landscape"
-                    android:drawablePadding="8dp"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:drawableTop="@drawable/ic_reverse_landscape" />
 
                 <Button
                     android:id="@+id/btn_mode_sensor_portrait"
+                    style="@style/RotationModeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="5dp"
-                    android:padding="12dp"
                     android:text="Sens. Portrait"
-                    android:textColor="@color/text_primary"
-                    android:backgroundTint="@color/surface_card"
-                    android:drawableTop="@drawable/ic_sensor_portrait"
-                    android:drawablePadding="8dp"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:drawableTop="@drawable/ic_sensor_portrait" />
             </LinearLayout>
 
             <!-- Row 4 -->
@@ -363,33 +332,23 @@
 
                 <Button
                     android:id="@+id/btn_mode_sensor_landscape"
+                    style="@style/RotationModeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginEnd="5dp"
-                    android:padding="12dp"
                     android:text="Sens. Landsc."
-                    android:textColor="@color/text_primary"
-                    android:backgroundTint="@color/surface_card"
-                    android:drawableTop="@drawable/ic_sensor_landscape"
-                    android:drawablePadding="8dp"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:drawableTop="@drawable/ic_sensor_landscape" />
 
                 <Button
                     android:id="@+id/btn_mode_full_sensor"
+                    style="@style/RotationModeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="5dp"
-                    android:padding="12dp"
                     android:text="Full Sensor"
-                    android:textColor="@color/text_primary"
-                    android:backgroundTint="@color/surface_card"
-                    android:drawableTop="@drawable/ic_full_sensor"
-                    android:drawablePadding="8dp"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:drawableTop="@drawable/ic_full_sensor" />
             </LinearLayout>
         </LinearLayout>
 

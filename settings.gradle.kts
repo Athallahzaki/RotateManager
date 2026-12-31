@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "android_rotation_app"
+rootProject.name = "RotateManager"
 include(":app")

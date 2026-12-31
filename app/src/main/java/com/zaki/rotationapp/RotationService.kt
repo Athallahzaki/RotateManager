@@ -13,11 +13,12 @@ import android.os.Build
 import android.os.IBinder
 import android.view.OrientationEventListener
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 class RotationService : Service() {
 
     private var orientationListener: OrientationEventListener? = null
-    private var currentMode: RotationMode = RotationMode.AUTO
+    private var currentMode: RotationMode? = null
     private var lastSettledRotation = -1
     private var isReceiverRegistered = false
 
@@ -35,12 +36,17 @@ class RotationService : Service() {
         private const val NOTIFICATION_ID = 101
         const val EXTRA_MODE = "extra_mode"
 
-        fun start(context: Context, mode: RotationMode) {
+        fun start(context: Context, mode: RotationMode): Boolean {
             val intent = Intent(context, RotationService::class.java).apply {
                 putExtra(EXTRA_MODE, mode.id)
             }
-            // minSdk 26 — startForegroundService is always safe
-            context.startForegroundService(intent)
+            return try {
+                context.startForegroundService(intent)
+                true
+            } catch (_: Exception) {
+                // Can occur on Android 12+/14+ when started from restricted background states
+                false
+            }
         }
 
         fun stop(context: Context) {
@@ -55,39 +61,59 @@ class RotationService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         }
-        registerReceiver(screenStateReceiver, filter)
+        ContextCompat.registerReceiver(
+            this,
+            screenStateReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         isReceiverRegistered = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val modeId = intent?.getIntExtra(EXTRA_MODE, RotationMode.AUTO.id) ?: RotationMode.AUTO.id
-        val mode = RotationMode.fromId(modeId)
+        // Restore persisted mode when restarted by START_STICKY with a null intent
+        val mode = if (intent != null && intent.hasExtra(EXTRA_MODE)) {
+            RotationMode.fromId(intent.getIntExtra(EXTRA_MODE, RotationMode.AUTO.id))
+        } else {
+            PreferencesHelper.getRotationMode(this)
+        }
+
+        // Always promote to foreground promptly to satisfy startForegroundService contract
+        startForegroundCompat(mode)
+
+        if (!mode.isSensorBased || !RotationController.isAnyMethodAvailable(this)) {
+            if (!mode.isSensorBased && RotationController.isAnyMethodAvailable(this)) {
+                RotationController.applyRotationMode(this, mode)
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         if (mode != currentMode) {
             currentMode = mode
-            setupOrientationListener()
+            setupOrientationListener(mode)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, createNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, createNotification())
-        }
         return START_STICKY
     }
 
-    private fun setupOrientationListener() {
+    private fun startForegroundCompat(mode: RotationMode) {
+        val notification = createNotification(mode)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun setupOrientationListener(mode: RotationMode) {
         orientationListener?.disable()
 
-        // Static modes: delegate to the active backend once, then stop
-        if (currentMode !in setOf(RotationMode.SENSOR_PORTRAIT, RotationMode.SENSOR_LANDSCAPE, RotationMode.FULL_SENSOR)) {
-            RotationController.applyRotationMode(this, currentMode)
-            stopSelf()
-            return
-        }
-
-        // Sensor modes: lock to a sane initial orientation, then track device movement
-        val initialRotation = when (currentMode) {
+        val initialRotation = when (mode) {
             RotationMode.SENSOR_PORTRAIT  -> 0
             RotationMode.SENSOR_LANDSCAPE -> 1
             else                          -> 0 // FULL_SENSOR defaults to portrait
@@ -98,7 +124,7 @@ class RotationService : Service() {
         orientationListener = object : OrientationEventListener(this) {
             override fun onOrientationChanged(orientation: Int) {
                 if (orientation == ORIENTATION_UNKNOWN) return
-                val target = resolveTargetRotation(orientation) ?: return
+                val target = resolveTargetRotation(mode, orientation) ?: return
                 if (target != lastSettledRotation) {
                     lastSettledRotation = target
                     RotationController.applyRotationLock(this@RotationService, target)
@@ -109,41 +135,41 @@ class RotationService : Service() {
     }
 
     /**
-     * Maps a raw device orientation angle (0–359°) to a surface rotation constant (0–3),
-     * filtered by the current sensor mode. Returns null if the orientation is ambiguous
-     * (i.e. the current axis should stay locked).
+     * Maps a raw device orientation angle (0-359 degrees) to a surface rotation constant (0-3)
+     * with a +/-30 degree acceptance cone around each cardinal angle (leaving a 30 degree
+     * hysteresis dead zone around 45/135/225/315 degrees to prevent rapid flickering).
      */
-    private fun resolveTargetRotation(orientation: Int): Int? = when (currentMode) {
+    private fun resolveTargetRotation(mode: RotationMode, orientation: Int): Int? = when (mode) {
         RotationMode.SENSOR_PORTRAIT -> when {
-            orientation in 315..359 || orientation in 0..45  -> 0  // upright portrait
-            orientation in 135..225                          -> 2  // reverse portrait
-            else                                             -> null
+            orientation >= 330 || orientation <= 30 -> 0 // upright portrait (ROTATION_0)
+            orientation in 150..210                 -> 2 // reverse portrait (ROTATION_180)
+            else                                    -> null
         }
         RotationMode.SENSOR_LANDSCAPE -> when {
-            orientation in 45..135  -> 3  // landscape (rotated left)
-            orientation in 225..315 -> 1  // reverse landscape (rotated right)
+            orientation in 60..120  -> 3 // reverse landscape, rotated clockwise (ROTATION_270)
+            orientation in 240..300 -> 1 // landscape, rotated counter-clockwise (ROTATION_90)
             else                    -> null
         }
         RotationMode.FULL_SENSOR -> when {
-            orientation in 315..359 || orientation in 0..45 -> 0
-            orientation in 45..135                          -> 3
-            orientation in 135..225                         -> 2
-            else                                            -> 1
+            orientation >= 330 || orientation <= 30 -> 0
+            orientation in 60..120                  -> 3
+            orientation in 150..210                 -> 2
+            orientation in 240..300                 -> 1
+            else                                    -> null
         }
         else -> null
     }
 
-    private fun createNotification(): Notification =
+    private fun createNotification(mode: RotationMode): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Orientation Lock Active")
-            .setContentText("Mode: ${currentMode.label}")
+            .setContentText("Mode: ${mode.label}")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .build()
 
     private fun createNotificationChannel() {
-        // minSdk 26 — NotificationChannel is always available
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Rotation Service",

@@ -9,7 +9,7 @@ object SettingsHelper {
 
     /**
      * Returns true if the user has granted "Modify system settings" (WRITE_SETTINGS)
-     * to this app. Requires WRITE_SETTINGS declared in the manifest.
+     * to this app.
      */
     fun canWriteSettings(context: Context): Boolean {
         return Settings.System.canWrite(context)
@@ -17,48 +17,52 @@ object SettingsHelper {
 
     /**
      * Applies a fixed rotation mode by writing directly to Settings.System.
-     * Requires canWriteSettings() == true.
      * Sensor modes are handled externally by RotationService.
      */
-    fun setRotationMode(context: Context, mode: RotationMode) {
-        when (mode) {
-            RotationMode.AUTO -> {
-                // Turn on auto-rotate (accelerometer free)
-                Settings.System.putInt(
-                    context.contentResolver,
-                    Settings.System.ACCELEROMETER_ROTATION,
-                    1
-                )
+    fun setRotationMode(context: Context, mode: RotationMode): Boolean {
+        if (!canWriteSettings(context)) return false
+        return try {
+            when {
+                mode == RotationMode.AUTO -> {
+                    Settings.System.putInt(
+                        context.contentResolver,
+                        Settings.System.ACCELEROMETER_ROTATION,
+                        1
+                    )
+                }
+                mode.surfaceRotation != null -> applyLock(context, mode.surfaceRotation)
+                else -> true
             }
-            RotationMode.PORTRAIT -> applyLock(context, 0)
-            RotationMode.LANDSCAPE -> applyLock(context, 1)
-            RotationMode.REVERSE_PORTRAIT -> applyLock(context, 2)
-            RotationMode.REVERSE_LANDSCAPE -> applyLock(context, 3)
-            // Sensor modes (SENSOR_PORTRAIT, SENSOR_LANDSCAPE, FULL_SENSOR) are
-            // handled by RotationService's OrientationEventListener calling applyRotationLock()
-            else -> {}
+        } catch (_: SecurityException) {
+            false
         }
     }
 
     /**
-     * Locks rotation to a specific surface rotation value (0–3).
-     * Called repeatedly by RotationService's sensor listener for dynamic modes.
+     * Locks rotation to a specific surface rotation value (0-3).
+     * Called by RotationService's sensor listener for dynamic modes.
      */
-    fun applyRotationLock(context: Context, rotation: Int) {
-        applyLock(context, rotation)
+    fun applyRotationLock(context: Context, rotation: Int): Boolean {
+        if (!canWriteSettings(context)) return false
+        return try {
+            applyLock(context, rotation)
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
-    private fun applyLock(context: Context, rotation: Int) {
-        Settings.System.putInt(
+    private fun applyLock(context: Context, rotation: Int): Boolean {
+        val disabledAuto = Settings.System.putInt(
             context.contentResolver,
             Settings.System.ACCELEROMETER_ROTATION,
             0
         )
-        Settings.System.putInt(
+        val setRotation = Settings.System.putInt(
             context.contentResolver,
             Settings.System.USER_ROTATION,
             rotation
         )
+        return disabledAuto && setRotation
     }
 
     /**
@@ -69,6 +73,13 @@ object SettingsHelper {
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            // Fallback to general settings if the specific screen is unavailable
+            context.startActivity(
+                Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 }

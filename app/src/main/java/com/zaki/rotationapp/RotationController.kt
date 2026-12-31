@@ -1,13 +1,19 @@
 package com.zaki.rotationapp
 
+import android.content.ComponentName
 import android.content.Context
+import android.service.quicksettings.TileService
+import java.util.concurrent.Executors
 
 /**
  * Central dispatcher for rotation control.
- * Priority: Shizuku (no permissions needed by user) → WRITE_SETTINGS (user-grantable).
- * All rotation operations in the app should route through here.
+ * Priority: Shizuku -> WRITE_SETTINGS (with automatic fallback if Shizuku command fails).
  */
 object RotationController {
+
+    private val commandExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "RotationCommandWorker").apply { isDaemon = true }
+    }
 
     enum class Method(val label: String) {
         SHIZUKU("Shizuku"),
@@ -30,26 +36,65 @@ object RotationController {
     }
 
     /**
-     * Applies a fixed/sensor rotation mode using whichever backend is available.
-     * Sensor-based modes must still be started via RotationService separately.
+     * Unified entry point to persist and apply a rotation mode from any UI or receiver.
+     * Returns false if no rotation control method is currently authorized.
+     */
+    fun selectMode(context: Context, mode: RotationMode): Boolean {
+        if (!isAnyMethodAvailable(context)) return false
+        val appContext = context.applicationContext
+        PreferencesHelper.saveRotationMode(appContext, mode)
+        if (mode.isSensorBased) {
+            RotationService.start(appContext, mode)
+        } else {
+            RotationService.stop(appContext)
+            applyRotationMode(appContext, mode)
+        }
+        requestTileRefresh(appContext)
+        return true
+    }
+
+    /**
+     * Applies a fixed rotation mode asynchronously using whichever backend is available.
+     * Falls back to WRITE_SETTINGS if Shizuku fails.
      */
     fun applyRotationMode(context: Context, mode: RotationMode) {
-        when (getActiveMethod(context)) {
-            Method.SHIZUKU -> ShizukuHelper.setRotationMode(mode)
-            Method.WRITE_SETTINGS -> SettingsHelper.setRotationMode(context, mode)
-            Method.NONE -> {} // No-op — caller should guard with isAnyMethodAvailable()
+        val appContext = context.applicationContext
+        when (getActiveMethod(appContext)) {
+            Method.SHIZUKU -> commandExecutor.execute {
+                val success = ShizukuHelper.setRotationMode(mode)
+                if (!success && SettingsHelper.canWriteSettings(appContext)) {
+                    SettingsHelper.setRotationMode(appContext, mode)
+                }
+            }
+            Method.WRITE_SETTINGS -> SettingsHelper.setRotationMode(appContext, mode)
+            Method.NONE -> {}
         }
     }
 
     /**
-     * Locks rotation to a specific surface rotation value (0–3).
+     * Locks rotation to a specific surface rotation value (0-3).
      * Used by RotationService's OrientationEventListener for sensor-based modes.
      */
     fun applyRotationLock(context: Context, rotation: Int) {
-        when (getActiveMethod(context)) {
-            Method.SHIZUKU -> ShizukuHelper.runCommand("cmd", "window", "user-rotation", "lock", "$rotation")
-            Method.WRITE_SETTINGS -> SettingsHelper.applyRotationLock(context, rotation)
+        val appContext = context.applicationContext
+        when (getActiveMethod(appContext)) {
+            Method.SHIZUKU -> commandExecutor.execute {
+                val success = ShizukuHelper.applyRotationLock(rotation)
+                if (!success && SettingsHelper.canWriteSettings(appContext)) {
+                    SettingsHelper.applyRotationLock(appContext, rotation)
+                }
+            }
+            Method.WRITE_SETTINGS -> SettingsHelper.applyRotationLock(appContext, rotation)
             Method.NONE -> {}
         }
+    }
+
+    fun requestTileRefresh(context: Context) {
+        try {
+            TileService.requestListeningState(
+                context,
+                ComponentName(context, RotationTileService::class.java)
+            )
+        } catch (_: Exception) {}
     }
 }

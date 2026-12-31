@@ -2,13 +2,31 @@ package com.zaki.rotationapp
 
 import android.content.pm.PackageManager
 import rikka.shizuku.Shizuku
+import java.lang.reflect.Method
+import java.util.concurrent.TimeUnit
 
 object ShizukuHelper {
+
+    private const val COMMAND_TIMEOUT_SECONDS = 3L
+
+    @Suppress("DiscouragedPrivateApi")
+    private val newProcessMethod: Method? by lazy {
+        try {
+            Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            ).apply { isAccessible = true }
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     fun isShizukuAvailable(): Boolean {
         return try {
             Shizuku.pingBinder()
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             false
         }
     }
@@ -17,66 +35,53 @@ object ShizukuHelper {
         if (!isShizukuAvailable()) return false
         return try {
             Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             false
         }
     }
 
     /**
-     * Executes a command via Shizuku's newProcess, accessed via reflection because
-     * the compiled Shizuku 13.x artifact has restricted visibility on this method.
-     *
-     * Command args are passed as a proper array (e.g. "cmd", "window", "set-user-rotation", "lock", "0")
-     * so the process is spawned directly — no shell or stdin piping required.
+     * Executes a command via Shizuku's newProcess (accessed via reflection).
+     * Must be called from a background thread to avoid blocking the UI thread.
      */
-    @Suppress("DiscouragedPrivateApi")
     fun runCommand(vararg args: String): Boolean {
         if (!hasPermission()) return false
+        val method = newProcessMethod ?: return false
+        var process: Process? = null
         return try {
-            val method = Shizuku::class.java.getDeclaredMethod(
-                "newProcess",
-                Array<String>::class.java,
-                Array<String>::class.java,
-                String::class.java
-            )
-            method.isAccessible = true
-
-            // Re-create as a clean Array<String> (vararg is Array<out String> internally)
             val cmdArray: Array<String> = arrayOf(*args)
-            val process = method.invoke(null, cmdArray, null, null) as Process
+            process = method.invoke(null, cmdArray, null, null) as? Process ?: return false
 
-            process.waitFor() == 0
-        } catch (e: Exception) {
-            e.printStackTrace()
+            val finished = process.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroy()
+                false
+            } else {
+                process.exitValue() == 0
+            }
+        } catch (_: Throwable) {
             false
+        } finally {
+            try { process?.inputStream?.close() } catch (_: Throwable) {}
+            try { process?.errorStream?.close() } catch (_: Throwable) {}
+            try { process?.outputStream?.close() } catch (_: Throwable) {}
+            process?.destroy()
         }
     }
 
     /**
      * Applies a fixed rotation mode via the WindowManager shell command.
-     * Sensor-based modes (SENSOR_PORTRAIT, SENSOR_LANDSCAPE, FULL_SENSOR)
-     * must be handled externally by RotationService, not here.
+     * Sensor-based modes are handled externally by RotationService.
      */
-    fun setRotationMode(mode: RotationMode) {
-        when (mode) {
-            RotationMode.AUTO -> {
-                // Re-enable sensor-based free rotation
-                runCommand("cmd", "window", "user-rotation", "free")
-            }
-            RotationMode.PORTRAIT -> {
-                runCommand("cmd", "window", "user-rotation", "lock", "0")
-            }
-            RotationMode.LANDSCAPE -> {
-                runCommand("cmd", "window", "user-rotation", "lock", "1")
-            }
-            RotationMode.REVERSE_PORTRAIT -> {
-                runCommand("cmd", "window", "user-rotation", "lock", "2")
-            }
-            RotationMode.REVERSE_LANDSCAPE -> {
-                runCommand("cmd", "window", "user-rotation", "lock", "3")
-            }
-            // Sensor modes: handled by RotationService's OrientationEventListener
-            else -> {}
+    fun setRotationMode(mode: RotationMode): Boolean {
+        return when {
+            mode == RotationMode.AUTO -> runCommand("cmd", "window", "user-rotation", "free")
+            mode.surfaceRotation != null -> applyRotationLock(mode.surfaceRotation)
+            else -> true
         }
+    }
+
+    fun applyRotationLock(rotation: Int): Boolean {
+        return runCommand("cmd", "window", "user-rotation", "lock", "$rotation")
     }
 }
