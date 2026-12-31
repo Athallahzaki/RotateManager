@@ -1,4 +1,4 @@
-# RotateManager (`android_rotation_app`)
+# RotateManager
 
 An Android utility app for controlling screen rotation modes directly from a **Quick Settings tile** or the main app UI. It supports both **Shizuku** and standard **`WRITE_SETTINGS` (Modify System Settings)** backends, automatically choosing the best available method.
 
@@ -64,7 +64,7 @@ app/src/main/
 ### Using Android Studio
 1. Clone this repository:
    ```bash
-   git clone https://github.com/Athallahzaki/android_rotation_app.git
+   git clone https://github.com/Athallahzaki/RotateManager.git
    ```
 2. Open the project folder in **Android Studio**.
 3. Let Gradle sync (it will automatically configure the Gradle wrapper and download dependencies).
